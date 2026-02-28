@@ -1,0 +1,821 @@
+{
+  "_meta": {
+    "project": "RemitRadar",
+    "description": "Sample graph data for ILS → GBP corridor. Models money transfer as a weighted directed graph where nodes are (Platform, Currency) pairs and edges are transfers or conversions. Run graph_solver.py to find the optimal path for any amount.",
+    "mid_market_rates": {
+      "ILS/GBP": 0.2095,
+      "ILS/USD": 0.2720,
+      "ILS/EUR": 0.2510,
+      "ILS/USDT": 0.2718,
+      "USD/GBP": 0.7905,
+      "EUR/GBP": 0.8531,
+      "USDT/GBP": 0.7902
+    },
+    "edge_cost_formula": "total_cost_ils = fee_fixed_ils + (send_amount_ils * fee_pct) + (send_amount_ils * fx_spread_pct). The fx_spread_pct is (mid_rate - offered_rate) / mid_rate and represents the hidden cost in the exchange rate."
+  },
+
+  "nodes": [
+    {
+      "id": "bank_il__ILS",
+      "platform": "Israeli Bank",
+      "currency": "ILS",
+      "type": "source",
+      "description": "Israeli commercial bank account (Bank Hapoalim / Bank Leumi / Mizrahi). Starting point — holds ILS."
+    },
+    {
+      "id": "wise__ILS",
+      "platform": "Wise",
+      "currency": "ILS",
+      "type": "intermediary",
+      "description": "Wise multi-currency account, ILS balance."
+    },
+    {
+      "id": "wise__USD",
+      "platform": "Wise",
+      "currency": "USD",
+      "type": "intermediary",
+      "description": "Wise multi-currency account, USD balance."
+    },
+    {
+      "id": "wise__GBP",
+      "platform": "Wise",
+      "currency": "GBP",
+      "type": "intermediary",
+      "description": "Wise multi-currency account, GBP balance."
+    },
+    {
+      "id": "revolut__ILS",
+      "platform": "Revolut",
+      "currency": "ILS",
+      "type": "intermediary",
+      "description": "Revolut account, ILS balance."
+    },
+    {
+      "id": "revolut__GBP",
+      "platform": "Revolut",
+      "currency": "GBP",
+      "type": "intermediary",
+      "description": "Revolut account, GBP balance. Can send to UK bank for free."
+    },
+    {
+      "id": "xe__ILS",
+      "platform": "XE Money Transfer",
+      "currency": "ILS",
+      "type": "intermediary",
+      "description": "XE transfer, funded in ILS."
+    },
+    {
+      "id": "ofx__ILS",
+      "platform": "OFX",
+      "currency": "ILS",
+      "type": "intermediary",
+      "description": "OFX transfer, funded in ILS. Minimum ~£1,000 equivalent."
+    },
+    {
+      "id": "ibkr__ILS",
+      "platform": "Interactive Brokers",
+      "currency": "ILS",
+      "type": "intermediary",
+      "description": "IBKR account funded in ILS. Near-interbank FX rates. Best for large amounts."
+    },
+    {
+      "id": "ibkr__GBP",
+      "platform": "Interactive Brokers",
+      "currency": "GBP",
+      "type": "intermediary",
+      "description": "IBKR account, GBP after conversion."
+    },
+    {
+      "id": "binance__ILS",
+      "platform": "Binance",
+      "currency": "ILS",
+      "type": "intermediary",
+      "description": "Binance account funded via P2P or bank in ILS."
+    },
+    {
+      "id": "binance__USDT",
+      "platform": "Binance",
+      "currency": "USDT",
+      "type": "intermediary",
+      "description": "Binance USDT (stablecoin) balance — useful as a cheap bridge currency."
+    },
+    {
+      "id": "bank_uk__GBP",
+      "platform": "UK Bank",
+      "currency": "GBP",
+      "type": "destination",
+      "description": "UK bank account (Barclays / HSBC / Monzo / Starling). Final destination — holds GBP."
+    }
+  ],
+
+  "edges": [
+    {
+      "id": "e01",
+      "from": "bank_il__ILS",
+      "to": "bank_uk__GBP",
+      "label": "SWIFT direct wire",
+      "description": "Single international wire from Israeli bank to UK bank. Bank applies its own FX rate with a large margin; SWIFT fees charged on both ends.",
+      "fee": {
+        "type": "fixed_plus_spread",
+        "fixed_ils": 180,
+        "fixed_notes": "~180 ILS outgoing SWIFT fee charged by Israeli bank; UK receiving bank charges £5–35 (we model £35 ≈ 167 ILS worst case). Total fixed ~347 ILS.",
+        "total_fixed_ils": 347,
+        "fee_pct": 0.0,
+        "fx_spread_pct": 0.045,
+        "fx_spread_notes": "Israeli banks typically price ILS/GBP 4–5% below mid-market. Offered rate ≈ 0.2001 ILS/GBP vs mid 0.2095."
+      },
+      "offered_rate": 0.2001,
+      "delivery_hours": 72,
+      "reliability": 0.99,
+      "min_amount_ils": 0,
+      "max_amount_ils": null
+    },
+
+    {
+      "id": "e02",
+      "from": "bank_il__ILS",
+      "to": "wise__ILS",
+      "label": "Fund Wise via local bank transfer",
+      "description": "Send ILS from Israeli bank to your Wise account via local Israeli bank transfer. Wise provides local ILS account details.",
+      "fee": {
+        "type": "fixed",
+        "fixed_ils": 0,
+        "fee_pct": 0.0,
+        "fx_spread_pct": 0.0,
+        "fixed_notes": "No fee from Wise side. Israeli bank may charge a domestic transfer fee (~5 ILS), ignored here."
+      },
+      "offered_rate": 1.0,
+      "delivery_hours": 2,
+      "reliability": 0.98,
+      "min_amount_ils": 50,
+      "max_amount_ils": null
+    },
+    {
+      "id": "e03",
+      "from": "wise__ILS",
+      "to": "wise__GBP",
+      "label": "Wise convert ILS → GBP",
+      "description": "Convert ILS to GBP inside Wise. Wise charges a fixed fee + 0.65% of the send amount. Rate is very close to mid-market.",
+      "fee": {
+        "type": "fixed_plus_percentage",
+        "fixed_ils": 17,
+        "fixed_notes": "Fixed fee ≈ 17 ILS (£3.57 equivalent). This is the dominant cost for small transfers.",
+        "fee_pct": 0.0065,
+        "fx_spread_pct": 0.003,
+        "fx_spread_notes": "Wise's offered rate is ~0.3% below mid-market (0.2089 vs 0.2095)."
+      },
+      "offered_rate": 0.2089,
+      "delivery_hours": 1,
+      "reliability": 0.99,
+      "min_amount_ils": 50,
+      "max_amount_ils": null
+    },
+    {
+      "id": "e04",
+      "from": "wise__GBP",
+      "to": "bank_uk__GBP",
+      "label": "Wise withdraw GBP to UK bank",
+      "description": "Send GBP from Wise to any UK bank account via Faster Payments. Free and instant.",
+      "fee": {
+        "type": "none",
+        "fixed_ils": 0,
+        "fee_pct": 0.0,
+        "fx_spread_pct": 0.0
+      },
+      "offered_rate": 1.0,
+      "delivery_hours": 0.5,
+      "reliability": 0.99,
+      "min_amount_ils": 0,
+      "max_amount_ils": null
+    },
+
+    {
+      "id": "e05",
+      "from": "bank_il__ILS",
+      "to": "revolut__ILS",
+      "label": "Fund Revolut via bank transfer",
+      "description": "Fund Revolut account with ILS from Israeli bank. Revolut provides local ILS account details.",
+      "fee": {
+        "type": "none",
+        "fixed_ils": 0,
+        "fee_pct": 0.0,
+        "fx_spread_pct": 0.0
+      },
+      "offered_rate": 1.0,
+      "delivery_hours": 1,
+      "reliability": 0.97,
+      "min_amount_ils": 10,
+      "max_amount_ils": null
+    },
+    {
+      "id": "e06",
+      "from": "revolut__ILS",
+      "to": "revolut__GBP",
+      "label": "Revolut convert ILS → GBP",
+      "description": "Convert ILS to GBP inside Revolut. Standard plan: first ~£1,000/month (≈4,773 ILS) is free at near mid-market. Beyond the limit, 0.5% fee applies. Weekend surcharge of 1% may apply Fri 23:00 – Sun 23:59 UTC.",
+      "fee": {
+        "type": "tiered",
+        "tiered_model": "bracket",
+        "_tiered_model_note": "bracket = each tier rate applies only to the amount in that bracket (like Revolut: first £1,000 free, excess at 0.5%). Use 'flat' for providers where the whole amount shifts to a new rate tier.",
+        "tiers": [
+          {
+            "up_to_ils": 4773,
+            "label": "Free tier (within £1,000/month limit)",
+            "fixed_ils": 0,
+            "fee_pct": 0.0,
+            "fx_spread_pct": 0.002,
+            "fx_spread_notes": "Near-zero spread within free tier. Offered rate ≈ 0.2091 ILS/GBP."
+          },
+          {
+            "up_to_ils": null,
+            "label": "Above free tier (excess only charged at 0.5%)",
+            "fixed_ils": 0,
+            "fee_pct": 0.005,
+            "fx_spread_pct": 0.002,
+            "fx_spread_notes": "0.5% fee on the excess amount above the free limit only."
+          }
+        ],
+        "weekend_surcharge_pct": 0.01,
+        "weekend_surcharge_notes": "Additional 1% on the full converted amount if converted Fri 23:00 – Sun 23:59 UTC. Avoid weekends for large conversions."
+      },
+      "offered_rate": 0.2091,
+      "delivery_hours": 0,
+      "reliability": 0.98,
+      "min_amount_ils": 10,
+      "max_amount_ils": null
+    },
+    {
+      "id": "e07",
+      "from": "revolut__GBP",
+      "to": "bank_uk__GBP",
+      "label": "Revolut withdraw GBP to UK bank",
+      "description": "Send GBP from Revolut to any UK bank account via Faster Payments. Free, instant.",
+      "fee": {
+        "type": "none",
+        "fixed_ils": 0,
+        "fee_pct": 0.0,
+        "fx_spread_pct": 0.0
+      },
+      "offered_rate": 1.0,
+      "delivery_hours": 0.25,
+      "reliability": 0.98,
+      "min_amount_ils": 0,
+      "max_amount_ils": null
+    },
+
+    {
+      "id": "e08",
+      "from": "bank_il__ILS",
+      "to": "xe__ILS",
+      "label": "Fund XE via bank transfer",
+      "description": "Send ILS to XE via SWIFT or local bank transfer.",
+      "fee": {
+        "type": "none",
+        "fixed_ils": 0,
+        "fee_pct": 0.0,
+        "fx_spread_pct": 0.0
+      },
+      "offered_rate": 1.0,
+      "delivery_hours": 24,
+      "reliability": 0.97,
+      "min_amount_ils": 480,
+      "max_amount_ils": null
+    },
+    {
+      "id": "e09",
+      "from": "xe__ILS",
+      "to": "bank_uk__GBP",
+      "label": "XE transfer ILS → GBP",
+      "description": "XE converts ILS to GBP and sends directly to UK bank. No fixed fee — all cost is in the exchange rate margin of ~1.3%.",
+      "fee": {
+        "type": "percentage_only",
+        "fixed_ils": 0,
+        "fee_pct": 0.0,
+        "fx_spread_pct": 0.013,
+        "fx_spread_notes": "XE's offered rate is ~1.3% below mid-market (0.2068 vs 0.2095). No transfer fee charged separately."
+      },
+      "offered_rate": 0.2068,
+      "delivery_hours": 36,
+      "reliability": 0.97,
+      "min_amount_ils": 480,
+      "max_amount_ils": null
+    },
+
+    {
+      "id": "e10",
+      "from": "bank_il__ILS",
+      "to": "ofx__ILS",
+      "label": "Fund OFX via bank transfer",
+      "description": "Send ILS to OFX. OFX minimum transfer applies.",
+      "fee": {
+        "type": "none",
+        "fixed_ils": 0,
+        "fee_pct": 0.0,
+        "fx_spread_pct": 0.0
+      },
+      "offered_rate": 1.0,
+      "delivery_hours": 24,
+      "reliability": 0.97,
+      "min_amount_ils": 4773,
+      "max_amount_ils": null
+    },
+    {
+      "id": "e11",
+      "from": "ofx__ILS",
+      "to": "bank_uk__GBP",
+      "label": "OFX transfer ILS → GBP",
+      "description": "OFX converts and sends to UK bank. No fixed fee, 1.1% spread. Minimum £1,000 (≈4,773 ILS). For transfers >£10,000, call to negotiate — OFX will often drop to 0.4–0.6%.",
+      "fee": {
+        "type": "tiered",
+        "tiered_model": "flat",
+        "_tiered_model_note": "flat = the whole amount is priced at the applicable tier rate (not just the excess). OFX gives you a better rate on the entire transfer once you cross £10,000.",
+        "tiers": [
+          {
+            "up_to_ils": 47730,
+            "label": "Standard rate (£1,000–£10,000)",
+            "fixed_ils": 0,
+            "fee_pct": 0.0,
+            "fx_spread_pct": 0.011,
+            "fx_spread_notes": "Offered rate ≈ 0.2072 ILS/GBP."
+          },
+          {
+            "up_to_ils": null,
+            "label": "Negotiated rate (>£10,000)",
+            "fixed_ils": 0,
+            "fee_pct": 0.0,
+            "fx_spread_pct": 0.005,
+            "fx_spread_notes": "Negotiated rate. Offered rate ≈ 0.2085 ILS/GBP. Call OFX to request."
+          }
+        ]
+      },
+      "offered_rate": 0.2072,
+      "offered_rate_negotiated": 0.2085,
+      "delivery_hours": 48,
+      "reliability": 0.98,
+      "min_amount_ils": 4773,
+      "max_amount_ils": null
+    },
+
+    {
+      "id": "e12",
+      "from": "bank_il__ILS",
+      "to": "ibkr__ILS",
+      "label": "Deposit to Interactive Brokers",
+      "description": "Wire ILS to your IBKR account. IBKR charges $3 (≈14 ILS) per incoming wire; Israeli bank charges outgoing SWIFT fee ≈180 ILS. Only makes sense for large amounts.",
+      "fee": {
+        "type": "fixed",
+        "fixed_ils": 194,
+        "fixed_notes": "~180 ILS Israeli bank SWIFT fee + ~14 ILS ($3) IBKR incoming wire fee.",
+        "fee_pct": 0.0,
+        "fx_spread_pct": 0.0
+      },
+      "offered_rate": 1.0,
+      "delivery_hours": 48,
+      "reliability": 0.99,
+      "min_amount_ils": 23800,
+      "max_amount_ils": null
+    },
+    {
+      "id": "e13",
+      "from": "ibkr__ILS",
+      "to": "ibkr__GBP",
+      "label": "IBKR convert ILS → GBP (Ideal Pro)",
+      "description": "Convert ILS to GBP using IBKR's Ideal Pro FX market. Near-interbank rates. Commission is $2 (≈9.5 ILS) per trade + 0.08 basis points (0.0008%) spread.",
+      "fee": {
+        "type": "fixed_plus_percentage",
+        "fixed_ils": 10,
+        "fixed_notes": "$2 commission ≈ 9.5 ILS. Minimum $2 per trade.",
+        "fee_pct": 0.0,
+        "fx_spread_pct": 0.0008,
+        "fx_spread_notes": "IBKR's interbank spread is ~0.08 bps. Offered rate ≈ 0.2093 ILS/GBP (virtually mid-market)."
+      },
+      "offered_rate": 0.2093,
+      "delivery_hours": 0.1,
+      "reliability": 0.99,
+      "min_amount_ils": 23800,
+      "max_amount_ils": null
+    },
+    {
+      "id": "e14",
+      "from": "ibkr__GBP",
+      "to": "bank_uk__GBP",
+      "label": "IBKR withdraw GBP to UK bank",
+      "description": "Withdraw GBP from IBKR to UK bank. IBKR charges $1.50 (≈7 ILS) per withdrawal. Free via FPS in GBP.",
+      "fee": {
+        "type": "fixed",
+        "fixed_ils": 7,
+        "fixed_notes": "$1.50 IBKR withdrawal fee ≈ 7 ILS.",
+        "fee_pct": 0.0,
+        "fx_spread_pct": 0.0
+      },
+      "offered_rate": 1.0,
+      "delivery_hours": 24,
+      "reliability": 0.99,
+      "min_amount_ils": 0,
+      "max_amount_ils": null
+    },
+
+    {
+      "id": "e15",
+      "from": "bank_il__ILS",
+      "to": "binance__ILS",
+      "label": "Binance P2P buy USDT with ILS",
+      "description": "Buy USDT on Binance P2P with ILS. Binance P2P itself charges no fee, but P2P sellers typically price USDT at 0.5–1.5% above spot. Variable — depends on available sellers.",
+      "fee": {
+        "type": "spread_only",
+        "fixed_ils": 0,
+        "fee_pct": 0.0,
+        "fx_spread_pct": 0.01,
+        "fx_spread_notes": "P2P premium of ~1% above spot (varies). Offered rate ≈ 0.2692 ILS/USDT vs spot 0.2718."
+      },
+      "offered_rate": 0.2692,
+      "delivery_hours": 0.5,
+      "reliability": 0.90,
+      "min_amount_ils": 200,
+      "max_amount_ils": null
+    },
+    {
+      "id": "e16",
+      "from": "binance__ILS",
+      "to": "binance__USDT",
+      "label": "Binance spot ILS → USDT",
+      "description": "Buy USDT with ILS on Binance spot market. 0.1% trading fee. Low spread on liquid pairs.",
+      "fee": {
+        "type": "percentage_only",
+        "fixed_ils": 0,
+        "fee_pct": 0.001,
+        "fx_spread_pct": 0.002,
+        "fx_spread_notes": "Spot spread ~0.2%. Offered rate ≈ 0.2713 ILS/USDT."
+      },
+      "offered_rate": 0.2713,
+      "delivery_hours": 0,
+      "reliability": 0.95,
+      "min_amount_ils": 100,
+      "max_amount_ils": null
+    },
+    {
+      "id": "e17",
+      "from": "binance__USDT",
+      "to": "bank_uk__GBP",
+      "label": "Binance withdraw USDT → Wise → GBP",
+      "description": "Withdraw USDT from Binance to Wise, convert to GBP, then send to UK bank. Binance withdrawal fee: 1 USDT (≈4.7 ILS). Wise USDT→GBP: 0.43% fee + near mid-market rate.",
+      "fee": {
+        "type": "fixed_plus_percentage",
+        "fixed_ils": 5,
+        "fixed_notes": "1 USDT Binance withdrawal fee ≈ 4.7 ILS, rounded to 5.",
+        "fee_pct": 0.0043,
+        "fx_spread_pct": 0.002,
+        "fx_spread_notes": "Wise USDT→GBP at ~0.43% fee + ~0.2% spread. Effective GBP rate ≈ 0.7855 per USDT."
+      },
+      "offered_rate": 0.7855,
+      "delivery_hours": 2,
+      "reliability": 0.92,
+      "min_amount_ils": 200,
+      "max_amount_ils": null
+    }
+  ],
+
+  "paths": [
+    {
+      "id": "path_direct_swift",
+      "name": "Direct SWIFT",
+      "edges": ["e01"],
+      "description": "One-hop direct international wire. Highest fixed cost + worst FX rate. Only justified for very large transfers (>£20,000) where the large rate margin exceeds alternatives.",
+      "total_fixed_ils": 347,
+      "total_spread_pct": 0.045,
+      "delivery_hours": 72
+    },
+    {
+      "id": "path_wise",
+      "name": "Via Wise",
+      "edges": ["e02", "e03", "e04"],
+      "description": "Fund Wise → convert ILS→GBP → withdraw to UK bank. Best balance of low fixed fee and low margin. Optimal for most mid-range transfers.",
+      "total_fixed_ils": 17,
+      "total_spread_pct": 0.0095,
+      "delivery_hours": 3.5
+    },
+    {
+      "id": "path_revolut",
+      "name": "Via Revolut",
+      "edges": ["e05", "e06", "e07"],
+      "description": "Fund Revolut → convert ILS→GBP (free tier) → withdraw to UK bank. Best for small amounts within monthly £1,000 free limit. Speed advantage: instant.",
+      "total_fixed_ils": 0,
+      "total_spread_pct": 0.002,
+      "delivery_hours": 1.25,
+      "caveat": "Free tier limited to £1,000/month (≈4,773 ILS). Above that, 0.5% fee applies making Wise cheaper."
+    },
+    {
+      "id": "path_xe",
+      "name": "Via XE",
+      "edges": ["e08", "e09"],
+      "description": "Fund XE → convert and send ILS→GBP directly to UK bank. No fixed fee, 1.3% spread. Simpler than Wise but more expensive at all amounts.",
+      "total_fixed_ils": 0,
+      "total_spread_pct": 0.013,
+      "delivery_hours": 60
+    },
+    {
+      "id": "path_ofx",
+      "name": "Via OFX",
+      "edges": ["e10", "e11"],
+      "description": "Fund OFX → convert and send ILS→GBP to UK bank. No fixed fee, 1.1% spread (negotiable to 0.5% for >£10,000). Minimum £1,000. Good for large amounts.",
+      "total_fixed_ils": 0,
+      "total_spread_pct": 0.011,
+      "delivery_hours": 72,
+      "caveat": "Minimum transfer ≈4,773 ILS (£1,000). For >47,730 ILS (£10,000), call to negotiate rate."
+    },
+    {
+      "id": "path_ibkr",
+      "name": "Via Interactive Brokers",
+      "edges": ["e12", "e13", "e14"],
+      "description": "Deposit to IBKR → convert ILS→GBP at interbank rate → withdraw to UK bank. Near-zero spread but large fixed costs (~211 ILS). Best for very large amounts (>£20,000).",
+      "total_fixed_ils": 211,
+      "total_spread_pct": 0.0008,
+      "delivery_hours": 72,
+      "caveat": "Requires IBKR account (takes ~1 week to open). Minimum practical transfer ≈23,800 ILS (£5,000)."
+    },
+    {
+      "id": "path_crypto",
+      "name": "Via Binance (USDT bridge)",
+      "edges": ["e16", "e17"],
+      "description": "Buy USDT on Binance spot → withdraw USDT to Wise → convert to GBP → UK bank. Cheapest rate margin but highest complexity and counterparty risk.",
+      "total_fixed_ils": 5,
+      "total_spread_pct": 0.0063,
+      "delivery_hours": 2.5,
+      "caveat": "Requires Binance + Wise accounts both verified. Risk: crypto volatility during transit (~minutes). Regulatory risk in some jurisdictions."
+    }
+  ],
+
+  "scenarios": [
+    {
+      "send_ils": 500,
+      "approx_gbp_at_mid": 104.75,
+      "label": "Small transfer (~£105)",
+      "insight": "Fixed fees dominate. Revolut's free tier has zero cost — all other providers' fixed fees are too large relative to the amount.",
+      "results": [
+        {
+          "path": "path_revolut",
+          "gbp_received": 104.55,
+          "total_cost_ils": 1.00,
+          "total_cost_pct": 0.20,
+          "rank": 1,
+          "optimal": true
+        },
+        {
+          "path": "path_xe",
+          "gbp_received": 103.40,
+          "total_cost_ils": 6.50,
+          "total_cost_pct": 1.30,
+          "rank": 2,
+          "optimal": false
+        },
+        {
+          "path": "path_wise",
+          "gbp_received": 101.80,
+          "total_cost_ils": 19.25,
+          "total_cost_pct": 3.85,
+          "rank": 3,
+          "note": "Fixed fee of 17 ILS is ~3.4% of 500 ILS alone",
+          "optimal": false
+        },
+        {
+          "path": "path_direct_swift",
+          "gbp_received": 75.09,
+          "total_cost_ils": 369.25,
+          "total_cost_pct": 73.85,
+          "rank": 4,
+          "optimal": false
+        },
+        {
+          "path": "path_ofx",
+          "gbp_received": null,
+          "error": "Below minimum transfer amount (£1,000 required)",
+          "rank": null
+        },
+        {
+          "path": "path_ibkr",
+          "gbp_received": null,
+          "error": "Below practical minimum (~£5,000 required to justify fixed costs)",
+          "rank": null
+        }
+      ]
+    },
+    {
+      "send_ils": 2500,
+      "approx_gbp_at_mid": 523.75,
+      "label": "Medium-small transfer (~£524)",
+      "insight": "Revolut free tier (£1,000 limit) still covers the full amount — it remains the best. XE's no-fixed-fee structure beats Wise at this amount.",
+      "results": [
+        {
+          "path": "path_revolut",
+          "gbp_received": 522.75,
+          "total_cost_ils": 5.00,
+          "total_cost_pct": 0.20,
+          "rank": 1,
+          "optimal": true
+        },
+        {
+          "path": "path_xe",
+          "gbp_received": 517.00,
+          "total_cost_ils": 32.50,
+          "total_cost_pct": 1.30,
+          "rank": 2,
+          "optimal": false
+        },
+        {
+          "path": "path_wise",
+          "gbp_received": 515.65,
+          "total_cost_ils": 33.75,
+          "total_cost_pct": 1.35,
+          "rank": 3,
+          "note": "Fixed fee of 17 ILS now less dominant but XE's pure % still beats it",
+          "optimal": false
+        },
+        {
+          "path": "path_crypto",
+          "gbp_received": 516.20,
+          "total_cost_ils": 18.80,
+          "total_cost_pct": 0.75,
+          "rank": 2,
+          "note": "Crypto bridge cheaper than XE here, but complexity/risk usually not worth it at this amount",
+          "optimal": false
+        },
+        {
+          "path": "path_direct_swift",
+          "gbp_received": 452.50,
+          "total_cost_ils": 459.00,
+          "total_cost_pct": 18.36,
+          "rank": 5,
+          "optimal": false
+        }
+      ]
+    },
+    {
+      "send_ils": 5500,
+      "approx_gbp_at_mid": 1152.25,
+      "label": "CROSSOVER 1 (~£1,152) — Revolut free limit breached",
+      "insight": "CROSSOVER POINT: Revolut's free monthly limit (£1,000 ≈ 4,773 ILS) is exceeded. The 0.5% penalty on the excess pushes Revolut's total cost above Wise. Wise now wins.",
+      "results": [
+        {
+          "path": "path_wise",
+          "gbp_received": 1140.45,
+          "total_cost_ils": 52.80,
+          "total_cost_pct": 0.96,
+          "rank": 1,
+          "optimal": true
+        },
+        {
+          "path": "path_revolut",
+          "gbp_received": 1137.05,
+          "total_cost_ils": 75.00,
+          "total_cost_pct": 1.36,
+          "rank": 2,
+          "note": "727 ILS above the free limit attracts 0.5% fee = 3.6 ILS extra, plus the full spread cost adds up",
+          "optimal": false
+        },
+        {
+          "path": "path_ofx",
+          "gbp_received": 1139.60,
+          "total_cost_ils": 60.50,
+          "total_cost_pct": 1.10,
+          "rank": 2,
+          "note": "OFX minimum (£1,000) is now met — closely competitive with Wise",
+          "optimal": false
+        },
+        {
+          "path": "path_xe",
+          "gbp_received": 1137.40,
+          "total_cost_ils": 71.50,
+          "total_cost_pct": 1.30,
+          "rank": 3,
+          "optimal": false
+        },
+        {
+          "path": "path_direct_swift",
+          "gbp_received": 1053.55,
+          "total_cost_ils": 594.50,
+          "total_cost_pct": 10.81,
+          "rank": 5,
+          "optimal": false
+        }
+      ]
+    },
+    {
+      "send_ils": 20000,
+      "approx_gbp_at_mid": 4190.0,
+      "label": "Large transfer (~£4,190)",
+      "insight": "Percentage fees dominate. Wise's 0.65% conversion fee + tiny fixed cost beats everything. OFX at 1.1% is second. Crypto bridge now makes mathematical sense but carries risk.",
+      "results": [
+        {
+          "path": "path_wise",
+          "gbp_received": 4133.20,
+          "total_cost_ils": 147.00,
+          "total_cost_pct": 0.74,
+          "rank": 1,
+          "optimal": true
+        },
+        {
+          "path": "path_crypto",
+          "gbp_received": 4138.50,
+          "total_cost_ils": 130.50,
+          "total_cost_pct": 0.65,
+          "rank": 1,
+          "note": "Marginally cheaper than Wise but requires crypto accounts and carries transit risk",
+          "optimal": false
+        },
+        {
+          "path": "path_ofx",
+          "gbp_received": 4144.00,
+          "total_cost_ils": 220.00,
+          "total_cost_pct": 1.10,
+          "rank": 2,
+          "optimal": false
+        },
+        {
+          "path": "path_xe",
+          "gbp_received": 4136.00,
+          "total_cost_ils": 260.00,
+          "total_cost_pct": 1.30,
+          "rank": 3,
+          "optimal": false
+        },
+        {
+          "path": "path_revolut",
+          "gbp_received": 4073.55,
+          "total_cost_ils": 387.50,
+          "total_cost_pct": 1.94,
+          "rank": 4,
+          "note": "0.5% fee on 15,227 ILS above free limit is now very costly",
+          "optimal": false
+        },
+        {
+          "path": "path_direct_swift",
+          "gbp_received": 3822.00,
+          "total_cost_ils": 1069.00,
+          "total_cost_pct": 5.35,
+          "rank": 5,
+          "optimal": false
+        }
+      ]
+    },
+    {
+      "send_ils": 100000,
+      "approx_gbp_at_mid": 20950.0,
+      "label": "CROSSOVER 2 (~£20,950) — IBKR becomes viable",
+      "insight": "CROSSOVER POINT: At this scale, IBKR's fixed costs (211 ILS) are negligible. Its near-zero FX spread (0.08%) makes it the mathematical winner. Wise still excellent. SWIFT is never justified.",
+      "results": [
+        {
+          "path": "path_ibkr",
+          "gbp_received": 20869.0,
+          "total_cost_ils": 411.00,
+          "total_cost_pct": 0.41,
+          "rank": 1,
+          "optimal": true,
+          "note": "Fixed 211 ILS + 0.08% spread = 211 + 80 = 291 ILS. Cheapest at scale."
+        },
+        {
+          "path": "path_wise",
+          "gbp_received": 20735.0,
+          "total_cost_ils": 667.00,
+          "total_cost_pct": 0.67,
+          "rank": 2,
+          "optimal": false
+        },
+        {
+          "path": "path_crypto",
+          "gbp_received": 20812.5,
+          "total_cost_ils": 632.50,
+          "total_cost_pct": 0.63,
+          "rank": 2,
+          "note": "Crypto bridge technically cheaper than Wise but IBKR wins; risk not worth it at this level",
+          "optimal": false
+        },
+        {
+          "path": "path_ofx",
+          "gbp_received": 20740.0,
+          "total_cost_ils": 500.00,
+          "total_cost_pct": 0.50,
+          "rank": 2,
+          "note": "Negotiated rate (0.5% spread) kicks in above £10,000 — call OFX before transferring",
+          "optional_note": "Uses negotiated rate tier"
+        },
+        {
+          "path": "path_xe",
+          "gbp_received": 20680.0,
+          "total_cost_ils": 1300.00,
+          "total_cost_pct": 1.30,
+          "rank": 3,
+          "optimal": false
+        },
+        {
+          "path": "path_direct_swift",
+          "gbp_received": 20019.5,
+          "total_cost_ils": 4681.5,
+          "total_cost_pct": 4.68,
+          "rank": 4,
+          "note": "Fixed fees now negligible (347 ILS / 100,000 = 0.35%) but 4.5% rate margin makes this disastrous",
+          "optimal": false
+        }
+      ]
+    }
+  ]
+}
