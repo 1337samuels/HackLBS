@@ -18,7 +18,6 @@ from .base import BaseScraper, ScraperResult, JSON_HEADERS
 logger = logging.getLogger(__name__)
 
 REMITLY_ESTIMATE_URL = "https://api.remitly.io/v3/pricing/estimate"
-REMITLY_CORRIDORS_URL = "https://api.remitly.io/v3/pricing/corridors"
 
 
 class RemitlyScraper(BaseScraper):
