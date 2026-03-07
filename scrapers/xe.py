@@ -22,7 +22,6 @@ logger = logging.getLogger(__name__)
 
 XE_RATE_URL = "https://www.xe.com/currencyconverter/convert/"
 XE_SEND_MONEY_URL = "https://www.xe.com/xemf/api/quote"
-XE_GRAPH_URL = "https://www.xe.com/api/protected/midmarket-converter/"
 
 
 class XEScraper(BaseScraper):
