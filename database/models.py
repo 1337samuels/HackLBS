@@ -6,7 +6,7 @@ Stores exchange rates, fees, and metadata scraped from FX providers.
 from datetime import datetime
 from sqlalchemy import (
     create_engine, Column, Integer, String, Float,
-    DateTime, Text, UniqueConstraint, Index
+    DateTime, Text, Index
 )
 from sqlalchemy.orm import DeclarativeBase, Session
 from sqlalchemy import event
