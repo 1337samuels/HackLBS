@@ -24,7 +24,7 @@ import argparse
 import logging
 import sys
 import time
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 
 from rich.console import Console
 from rich.table import Table
@@ -71,10 +71,8 @@ DEMO_PROVIDER_CONFIG = [
 
 def seed_demo_data(session, currency_pairs, amounts):
     """Populate the DB with realistic indicative data for offline demonstration."""
-    from datetime import timezone
-
     count = 0
-    now = datetime.utcnow()
+    now = datetime.now(timezone.utc)
     for fc, tc in currency_pairs:
         mid_info = DEMO_RATES.get((fc, tc))
         if mid_info is None:
@@ -213,7 +211,7 @@ def print_report(session, from_currency: str = "GBP", to_currency: str = "USD",
                  amount: float = 1000.0, hours: int = 24):
     """Print a comparison table for a given currency pair and amount."""
 
-    since = datetime.utcnow() - timedelta(hours=hours)
+    since = datetime.now(timezone.utc) - timedelta(hours=hours)
     rows = (
         session.query(FXRate)
         .filter(
@@ -272,7 +270,7 @@ def print_report(session, from_currency: str = "GBP", to_currency: str = "USD",
 
 def print_all_pairs_report(session, hours: int = 24):
     """Print a summary of all currency pairs in the database."""
-    since = datetime.utcnow() - timedelta(hours=hours)
+    since = datetime.now(timezone.utc) - timedelta(hours=hours)
     pairs = (
         session.query(FXRate.from_currency, FXRate.to_currency)
         .filter(FXRate.scraped_at >= since, FXRate.error.is_(None))
@@ -405,7 +403,7 @@ def main():
     )
 
     def run_once():
-        console.rule(f"[bold cyan]Run at {datetime.utcnow().strftime('%Y-%m-%d %H:%M:%S')} UTC")
+        console.rule(f"[bold cyan]Run at {datetime.now(timezone.utc).strftime('%Y-%m-%d %H:%M:%S')} UTC")
         results = run_scrapers(args.providers, currency_pairs, args.amounts)
         n = save_results(session, results)
         ok = sum(1 for r in results if r.is_ok())

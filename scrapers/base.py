@@ -8,7 +8,7 @@ import random
 import logging
 from abc import ABC, abstractmethod
 from typing import Optional
-from datetime import datetime
+from datetime import datetime, timezone
 
 import requests
 from requests.adapters import HTTPAdapter
@@ -69,7 +69,7 @@ class ScraperResult:
         self.delivery_time = delivery_time
         self.raw_data = raw_data
         self.error = error
-        self.scraped_at = datetime.utcnow()
+        self.scraped_at = datetime.now(timezone.utc)
 
     def is_ok(self) -> bool:
         return self.error is None
