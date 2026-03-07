@@ -72,8 +72,6 @@ DEMO_PROVIDER_CONFIG = [
 
 def seed_demo_data(session, currency_pairs, amounts):
     """Populate the DB with realistic indicative data for offline demonstration."""
-    from datetime import timezone
-
     count = 0
     now = datetime.utcnow()
     for fc, tc in currency_pairs:
