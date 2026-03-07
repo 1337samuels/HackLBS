@@ -24,20 +24,6 @@ REMITLY_CORRIDORS_URL = "https://api.remitly.io/v3/pricing/corridors"
 class RemitlyScraper(BaseScraper):
     PROVIDER_NAME = "Remitly"
 
-    # Remitly's corridor codes (send country -> receive country mapping)
-    # We map currency pairs to Remitly's corridor format
-    CURRENCY_TO_COUNTRY = {
-        "GBP": "GBR",
-        "USD": "USA",
-        "EUR": "EUR",   # Eurozone
-        "CAD": "CAN",
-        "AUD": "AUS",
-        "JPY": "JPN",
-        "INR": "IND",
-        "MXN": "MEX",
-        "PHP": "PHL",
-    }
-
     def __init__(self):
         super().__init__()
         self.session.headers.update({
