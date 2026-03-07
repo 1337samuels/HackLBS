@@ -9,7 +9,6 @@ from sqlalchemy import (
     DateTime, Text, Index
 )
 from sqlalchemy.orm import DeclarativeBase, Session
-from sqlalchemy import event
 
 
 class Base(DeclarativeBase):
