@@ -18,10 +18,14 @@ Usage:
     python main.py --provider wise xe
     python main.py --schedule 60  # run every 60 minutes
     python main.py --report       # print a summary from the database
+    python main.py --web          # launch interactive web dashboard
+    python main.py --demo-history # seed 30 days of historical demo data
 """
 
 import argparse
 import logging
+import math
+import random
 import sys
 import time
 from datetime import datetime, timedelta
@@ -113,6 +117,64 @@ def seed_demo_data(session, currency_pairs, amounts):
                 count += 1
     session.commit()
     console.print(f"[green]Demo data seeded: {count} records[/green]")
+    return count
+
+
+def seed_demo_history(session, currency_pairs, amounts, days=30):
+    """Seed 30 days of historical demo data with realistic daily fluctuations."""
+    count = 0
+    now = datetime.utcnow()
+
+    for fc, tc in currency_pairs:
+        mid_info = DEMO_RATES.get((fc, tc))
+        if mid_info is None:
+            rev = DEMO_RATES.get((tc, fc))
+            if rev:
+                base_mid = 1.0 / rev["mid"]
+            else:
+                continue
+        else:
+            base_mid = mid_info["mid"]
+
+        for provider, margin, fixed_fee, delivery in DEMO_PROVIDER_CONFIG:
+            # Each provider gets a slightly different random walk
+            random.seed(hash((fc, tc, provider)))
+            drift = 0.0
+
+            for day_offset in range(days, -1, -1):
+                ts = now - timedelta(days=day_offset)
+
+                # Simulate realistic daily fluctuation: small random walk
+                drift += random.gauss(0, 0.0008)
+                # Add a gentle sine-wave trend
+                trend = 0.005 * math.sin(2 * math.pi * (days - day_offset) / 15)
+                daily_mid = base_mid * (1 + drift + trend)
+
+                for amount in amounts:
+                    offered_rate = round(daily_mid * (1 - margin), 6)
+                    receive = round((amount - fixed_fee) * offered_rate, 2)
+                    fee_pct = round((margin + fixed_fee / amount) * 100, 4)
+                    row = FXRate(
+                        provider=provider,
+                        from_currency=fc,
+                        to_currency=tc,
+                        send_amount=amount,
+                        receive_amount=receive,
+                        exchange_rate=offered_rate,
+                        fee_fixed=fixed_fee,
+                        fee_percentage=fee_pct,
+                        total_fee=round(fixed_fee + amount * margin, 2),
+                        fee_currency=fc,
+                        delivery_time=delivery,
+                        raw_data='{"source":"demo_history"}',
+                        scraped_at=ts,
+                        error=None,
+                    )
+                    session.add(row)
+                    count += 1
+
+    session.commit()
+    console.print(f"[green]Historical demo data seeded: {count} records over {days} days[/green]")
     return count
 
 logging.basicConfig(
@@ -357,6 +419,18 @@ def parse_args():
         "--demo", action="store_true",
         help="Seed the DB with realistic sample data (no network required)",
     )
+    p.add_argument(
+        "--demo-history", action="store_true",
+        help="Seed 30 days of historical demo data for graph visualisation",
+    )
+    p.add_argument(
+        "--web", action="store_true",
+        help="Launch the interactive web dashboard with exchange-rate charts",
+    )
+    p.add_argument(
+        "--web-port", type=int, default=5000,
+        help="Port for the web dashboard (default: 5000)",
+    )
     return p.parse_args()
 
 
@@ -383,6 +457,27 @@ def main():
         seed_demo_data(session, currency_pairs, args.amounts)
         console.print("\n[bold]Sample report after seeding:[/bold]")
         print_report(session, currency_pairs[0][0], currency_pairs[0][1], args.amounts[2])
+        return
+
+    # Demo history seed mode (30 days of data for graphs)
+    if args.demo_history:
+        seed_demo_history(session, currency_pairs, args.amounts)
+        console.print(
+            "\n[bold]30 days of historical data seeded.[/bold]\n"
+            "Run [cyan]python main.py --web[/cyan] to view the charts."
+        )
+        return
+
+    # Web dashboard mode
+    if args.web:
+        from web.app import create_app
+        webapp = create_app(args.db)
+        console.print(
+            f"\n[bold]RemitRadar Web Dashboard[/bold]\n"
+            f"Open [link=http://127.0.0.1:{args.web_port}]http://127.0.0.1:{args.web_port}[/link] in your browser.\n"
+            f"Press Ctrl+C to stop.\n"
+        )
+        webapp.run(host="0.0.0.0", port=args.web_port, debug=True)
         return
 
     # Report-only mode
