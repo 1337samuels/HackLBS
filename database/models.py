@@ -3,7 +3,7 @@ Database models for FX fee data using SQLAlchemy ORM.
 Stores exchange rates, fees, and metadata scraped from FX providers.
 """
 
-from datetime import datetime
+from datetime import datetime, timezone
 from sqlalchemy import (
     create_engine, Column, Integer, String, Float,
     DateTime, Text, UniqueConstraint, Index
@@ -35,7 +35,7 @@ class FXRate(Base):
     fee_currency = Column(String(8), nullable=True)                   # currency of the fee
     delivery_time = Column(String(128), nullable=True)                # e.g. "1-2 business days"
     raw_data = Column(Text, nullable=True)                            # raw JSON/HTML for debugging
-    scraped_at = Column(DateTime, nullable=False, default=datetime.utcnow)
+    scraped_at = Column(DateTime, nullable=False, default=lambda: datetime.now(timezone.utc).replace(tzinfo=None))
     error = Column(Text, nullable=True)                               # error message if scrape failed
 
     __table_args__ = (
@@ -78,7 +78,7 @@ class MidMarketRate(Base):
     to_currency = Column(String(8), nullable=False, index=True)
     rate = Column(Float, nullable=False)
     source = Column(String(64), nullable=False, default="wise_api")
-    scraped_at = Column(DateTime, nullable=False, default=datetime.utcnow)
+    scraped_at = Column(DateTime, nullable=False, default=lambda: datetime.now(timezone.utc).replace(tzinfo=None))
 
     def __repr__(self):
         return f"<MidMarketRate {self.from_currency}->{self.to_currency} {self.rate}>"
