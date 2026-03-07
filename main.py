@@ -32,7 +32,7 @@ from rich.table import Table
 from rich.progress import Progress, SpinnerColumn, TextColumn
 from rich import box
 
-from database.models import get_engine, get_session, FXRate, MidMarketRate
+from database.models import get_engine, get_session, FXRate
 from scrapers.wise import WiseScraper
 from scrapers.xe import XEScraper
 from scrapers.ofx import OFXScraper
